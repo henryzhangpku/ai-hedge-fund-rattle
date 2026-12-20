@@ -19,3 +19,5 @@ The four strategies combine recorded analyst opinions and earnings surprises. [I
 - Independent port and browser demo by [Henry Zhang](https://github.com/henryzhangpku).
 
 No affiliation or endorsement. For education only. The simulator places no real trades.
+
+[Project source](https://github.com/henryzhangpku/ai-hedge-fund-rattle) · [Awesome Rattle Finance](https://github.com/henryzhangpku/awesome-rattle-finance) · [Explore more labs](https://henryzhangpku.github.io/awesome-rattle-finance/)
