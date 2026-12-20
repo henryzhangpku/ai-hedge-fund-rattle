@@ -1,0 +1,26 @@
+#!/bin/sh
+# Replace only rows with a matching dated snapshot. All model calls are explicit.
+set -eu
+[ "$#" = 2 ] || { echo 'enrich DATA SNAPSHOT_DIRECTORY' >&2; exit 1; }
+root=$(CDPATH='' cd "$(dirname "$0")" && pwd)
+input=$1
+directory=$2
+date=
+set -f
+while IFS= read -r line || [ -n "$line" ]; do
+    set -- $line
+    case ${1:-} in
+        day) date=$2 ;;
+        ''|'#'*|fund|risk|cost) ;;
+        *)
+            case $1 in *[!A-Za-z0-9._-]*) echo 'invalid ticker' >&2; exit 1 ;; esac
+            case $date in ''|*[!0-9]*) echo 'invalid date' >&2; exit 1 ;; esac
+            snapshot="$directory/$date-$1.txt"
+            if [ -f "$snapshot" ]; then
+                echo "$date $1" >&2
+                votes=$("$root/analysts" "$snapshot")
+                line="$1 $2 $3 $4 $5 $6 $7 $8 $9 ${10} $votes"
+            fi ;;
+    esac
+    printf '%s\n' "$line"
+done <"$input"

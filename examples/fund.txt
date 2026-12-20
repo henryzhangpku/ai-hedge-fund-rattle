@@ -1,0 +1,22 @@
+# capital, rebalance interval, Deep Value, Earnings Drift, Fundamental L/S, Inflections
+fund 100000 1 1 1 1 1
+# position gross net sector beta volatility halve stop ADV policy
+risk 0.4 1 0.5 0.6 1 0.25 0.08 0.15 0.05 clip
+# half spread (bps), commission/share, impact coefficient, minimum add
+cost 5 0.005 1 0.005
+# ticker price ADV dailyVol sector beta residual period filing surprise Buffett Munger Graham Lynch Druckenmiller
+day 20260105 100 0.18
+AAA 100 100000 0.02 1 1 0.2 20251231 20260105 BEAT 0.7 0.6 0.8 0.5 0.6
+BBB 50 80000 0.03 2 1.2 0.3 20251231 20260105 MISS -0.5 -0.3 -0.4 -0.6 -0.8
+day 20260106 101 0.18
+AAA 101 100000 0.02 1 1 0.2 - - - 0.7 0.6 0.8 0.5 0.6
+BBB 49 80000 0.03 2 1.2 0.3 - - - -0.5 -0.3 -0.4 -0.6 -0.8
+day 20260107 102 0.18
+AAA 105 100000 0.02 1 1 0.2 - - - 0.6 0.6 0.8 0.7 0.4
+BBB 48 80000 0.03 2 1.2 0.3 - - - -0.5 -0.3 -0.4 -0.6 -0.8
+day 20260112 101 0.18
+AAA 103 100000 0.02 1 1 0.2 - - - 0.1 0.2 - -0.2 -0.6
+BBB 51 80000 0.03 2 1.2 0.3 - - - 0.5 0.4 0.6 0.3 0.8
+day 20260113 103 0.18
+AAA 102 100000 0.02 1 1 0.2 - - - 0.1 0.2 - -0.2 -0.6
+BBB 52 80000 0.03 2 1.2 0.3 - - - 0.5 0.4 0.6 0.3 0.8

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Send a point-in-time snapshot to an explicitly configured chat completions endpoint.
+set -eu
+: "${AIHF_URL:?set the full chat completions URL}" "${AIHF_MODEL:?set the model}" "${AIHF_KEY:?set the API key}"
+root=$(CDPATH='' cd "$(dirname "$0")/.." && pwd)
+[ -s "$1" ] || exit 1
+for name in buffett munger graham lynch druckenmiller; do
+    body=$(jq -n --arg model "$AIHF_MODEL" --rawfile prompt "$root/prompts/$name.txt" --rawfile data "$1" \
+        '{model:$model,messages:[{role:"system",content:$prompt},{role:"user",content:$data}]}')
+    if response=$(printf '%s' "$body" | curl -fsS --max-time 90 -H 'Content-Type: application/json' \
+        -H "Authorization: Bearer $AIHF_KEY" --data-binary @- "$AIHF_URL") &&
+       view=$(printf '%s' "$response" | jq -ce '.choices[0].message.content | fromjson |
+            select((.confidence|type)=="number" and .confidence>=0 and .confidence<=100 and (.reasoning|type)=="string") |
+            . + {vote: (({bullish:1,bearish:-1,neutral:0}[.signal] // error("bad signal")) * .confidence / 100)}'); then
+        printf '%s %s\n' "$name" "$view" >&2
+        printf '%s ' "$(printf '%s' "$view" | jq -r .vote)"
+    else
+        printf '%s abstained\n' "$name" >&2
+        printf '%s ' -
+    fi
+done
+printf '\n'

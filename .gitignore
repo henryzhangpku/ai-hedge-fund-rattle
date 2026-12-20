@@ -1,0 +1,8 @@
+/build/
+/bazel-*
+/.rattle/
+/MODULE.bazel.lock
+*.ledger
+*.ledger.tmp
+*.ledger.lock
+*.ledger.halt

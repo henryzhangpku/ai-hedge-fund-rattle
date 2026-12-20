@@ -1,0 +1,6 @@
+# capital, rebalance interval, Deep Value, Earnings Drift, Fundamental L/S, Inflections
+fund 100000 1 1 1 1 1
+# position gross net sector beta volatility halve stop ADV policy
+risk 0.4 1 0.5 0.6 1 0.25 0.08 0.15 0.05 clip
+# half spread (bps), commission/share, impact coefficient, minimum add
+cost 5 0.005 1 0.005

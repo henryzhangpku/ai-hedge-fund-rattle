@@ -1,0 +1,263 @@
+use crate::portfolio::{Factor, Limits};
+
+pub struct Fund {
+    pub capital: f64,
+    pub interval: usize,
+    pub slices: [f64; 4],
+    pub limits: Limits,
+    pub spread: f64,
+    pub commission: f64,
+    pub impact: f64,
+    pub band: f64,
+    pub header: String,
+    pub days: Vec<Day>,
+}
+pub struct Day {
+    pub date: usize,
+    pub ordinal: usize,
+    pub benchmark: f64,
+    pub market: f64,
+    pub bars: Vec<Bar>,
+    pub factors: Vec<Factor>,
+    pub source: String,
+}
+pub struct Bar {
+    pub name: String,
+    pub price: f64,
+    pub adv: f64,
+    pub sigma: f64,
+    pub votes: [Option<f64>; 6],
+}
+
+fn number(s: &str, low: f64, high: f64) -> f64 {
+    let n = s.parse::<f64>().expect("expected number");
+    assert!(n >= low && n <= high, "invalid number {}", s);
+    n
+}
+fn count(s: &str) -> usize {
+    s.parse::<usize>().expect("expected unsigned integer")
+}
+
+fn ordinal(date: usize) -> usize {
+    let y = date / 10000;
+    let m = date / 100 % 100;
+    let d = date % 100;
+    assert!(
+        y >= 1900 && y <= 9999 && m >= 1 && m <= 12,
+        "invalid YYYYMMDD"
+    );
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let feb = if leap { 29 } else { 28 };
+    let lengths = [31, feb, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    assert!(d > 0 && d <= lengths[m - 1], "invalid calendar day");
+    let n = y - 1;
+    let mut result = 365 * n + n / 4 - n / 100 + n / 400 + d;
+    for i in 0..m - 1 {
+        result += lengths[i];
+    }
+    result
+}
+
+struct Event {
+    period: usize,
+    filed: usize,
+    sign: f64,
+}
+
+// Only original 8-K surprises count. Repeated filings cannot refresh a signal.
+fn earnings(history: &mut Vec<Event>, as_of: usize, fields: &[&str]) -> f64 {
+    if fields[0] != "-" {
+        let period = ordinal(count(fields[0]));
+        let filed = ordinal(count(fields[1]));
+        assert!(period <= filed && filed <= as_of, "invalid filing date");
+        let sign = match fields[2] {
+            "BEAT" => 1.0,
+            "MISS" => -1.0,
+            "MEET" => 0.0,
+            _ => panic!("invalid surprise"),
+        };
+        if sign != 0.0 && crate::policy::timely(filed - period) {
+            if let Some(old) = history.iter_mut().find(|e| e.period == period) {
+                if filed < old.filed {
+                    *old = Event {
+                        period,
+                        filed,
+                        sign,
+                    };
+                }
+            } else {
+                history.push(Event {
+                    period,
+                    filed,
+                    sign,
+                });
+            }
+        }
+    } else {
+        assert!(fields[1] == "-" && fields[2] == "-");
+    }
+    let mut latest = 0;
+    let mut value = 0.0;
+    for event in history.iter() {
+        if event.filed > latest && crate::policy::fresh(as_of - event.filed) {
+            value = event.sign;
+            latest = event.filed;
+        }
+    }
+    value
+}
+
+pub fn parse(text: &str) -> Fund {
+    let mut lines = text
+        .lines()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty() && !s.starts_with("#"));
+    let mut header = String::new();
+    let mut config = Vec::new();
+    for label in ["fund", "risk", "cost"] {
+        let line = lines.next().expect("incomplete header");
+        header.push_str(line);
+        header.push('\n');
+        let fields: Vec<&str> = line.split_ascii_whitespace().collect();
+        assert!(fields[0] == label, "expected {}", label);
+        config.push(fields);
+    }
+    let h = &config[0];
+    let r = &config[1];
+    let c = &config[2];
+    assert!(
+        h.len() == 7 && r.len() == 11 && c.len() == 5,
+        "wrong header field count"
+    );
+    let mut slices = [0.0; 4];
+    for i in 0..4 {
+        slices[i] = number(h[i + 3], 0., 1e6);
+    }
+    assert!(slices.iter().any(|&x| x > 0.));
+    let limits = Limits {
+        position: number(r[1], 1e-9, 1.),
+        gross: number(r[2], 1e-9, 10.),
+        net: number(r[3], 0., 10.),
+        sector: number(r[4], 0., 1.),
+        beta: number(r[5], 0., 100.),
+        vol: number(r[6], 0., 100.),
+        half: number(r[7], 0., 0.999999),
+        stop: number(r[8], 0., 0.999999),
+        adv: number(r[9], 0., 1.),
+        proportional: match r[10] {
+            "scale" => true,
+            "clip" => false,
+            _ => panic!("expected scale or clip"),
+        },
+    };
+    assert!(limits.stop == 0. || limits.half < limits.stop);
+    let mut fund = Fund {
+        capital: number(h[1], 0.01, 1e12),
+        interval: count(h[2]),
+        slices,
+        limits,
+        spread: number(c[1], 0., 9999.) / 10000.,
+        commission: number(c[2], 0., 1000.),
+        impact: number(c[3], 0., 100.),
+        band: number(c[4], 0., 0.999999),
+        header,
+        days: Vec::new(),
+    };
+    assert!(fund.interval > 0);
+    let mut histories: Vec<Vec<Event>> = Vec::new();
+    let mut names: Vec<String> = Vec::new();
+    for line in lines {
+        let a: Vec<&str> = line.split_ascii_whitespace().collect();
+        if a[0] == "day" {
+            assert!(a.len() == 4);
+            let date = count(a[1]);
+            if let Some(prev) = fund.days.last() {
+                assert!(
+                    prev.date < date && !names.is_empty() && prev.bars.len() == names.len(),
+                    "unordered or incomplete session"
+                );
+            }
+            fund.days.push(Day {
+                date,
+                ordinal: ordinal(date),
+                benchmark: number(a[2], 1e-6, 1e10),
+                market: number(a[3], 0., 100.),
+                bars: Vec::new(),
+                factors: Vec::new(),
+                source: format!("{}\n", line),
+            });
+            continue;
+        }
+        assert!(a.len() == 15, "expected 15 fields for {}", a[0]);
+        let first = fund.days.len() == 1;
+        let day = fund.days.last_mut().expect("expected day");
+        let i = day.bars.len();
+        if first {
+            assert!(
+                i == 0 || names[i - 1].as_str() < a[0],
+                "sort tickers uniquely"
+            );
+            names.push(a[0].to_string());
+            histories.push(Vec::new());
+        }
+        assert!(
+            i < names.len() && names[i].as_str() == a[0],
+            "ticker universe changed"
+        );
+        let sector = count(a[4]);
+        assert!(sector < 256);
+        day.factors.push(Factor {
+            sector,
+            beta: number(a[5], -100., 100.),
+            residual: number(a[6], 0., 100.),
+        });
+        let mut votes = [None; 6];
+        for j in 0..5 {
+            if a[j + 10] != "-" {
+                votes[j] = Some(number(a[j + 10], -1., 1.));
+            }
+        }
+        votes[5] = Some(earnings(&mut histories[i], day.ordinal, &a[7..10]));
+        day.bars.push(Bar {
+            name: a[0].to_string(),
+            price: number(a[1], 0.01, 1e9),
+            adv: number(a[2], 1., 1e14),
+            sigma: number(a[3], 0., 10.),
+            votes,
+        });
+        day.source.push_str(line);
+        day.source.push('\n');
+    }
+    assert!(
+        !names.is_empty() && fund.days.last().unwrap().bars.len() == names.len(),
+        "incomplete data"
+    );
+    fund
+}
+
+#[test]
+fn filing_boundaries() {
+    let mut history = Vec::new();
+    assert!(
+        earnings(
+            &mut history,
+            ordinal(20240303),
+            &["20240131", "20240228", "MISS"]
+        ) == -1.
+    );
+    assert!(
+        earnings(
+            &mut history,
+            ordinal(20240304),
+            &["20240131", "20240304", "BEAT"]
+        ) == 0.
+    );
+    let mut history = Vec::new();
+    assert!(
+        earnings(
+            &mut history,
+            ordinal(20240215),
+            &["20240101", "20240215", "BEAT"]
+        ) == 0.
+    );
+}

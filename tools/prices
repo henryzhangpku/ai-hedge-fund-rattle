@@ -1,0 +1,11 @@
+#!/bin/sh
+# One non-paginated request, full daily date range required for every ticker.
+set -eu
+: "${FINANCIAL_DATASETS_API_KEY:?set a Financial Datasets key}"
+[ "$#" = 3 ] || { echo 'prices TICKER YYYY-MM-DD YYYY-MM-DD' >&2; exit 1; }
+data=$(curl -fsSG --max-time 90 -H "X-API-Key: $FINANCIAL_DATASETS_API_KEY" \
+  --data-urlencode "ticker=$1" --data-urlencode "start_date=$2" --data-urlencode "end_date=$3" \
+  --data interval=day --data interval_multiplier=1 https://api.financialdatasets.ai/prices/)
+printf '%s' "$data" | jq -er '
+  if .next_page_url then error("paginated response, request shorter intervals") else .prices end |
+  sort_by(.time)[] | [(.time[0:10] | gsub("-";"")), .close, .volume] | @tsv'

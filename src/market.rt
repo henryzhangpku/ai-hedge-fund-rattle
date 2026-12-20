@@ -1,0 +1,126 @@
+// Turn aligned daily closes into point-in-time exposures and liquidity.
+use std::fs;
+
+struct Price {
+    date: usize,
+    close: f64,
+    volume: f64,
+    change: f64,
+}
+
+fn read(path: &str) -> Vec<Price> {
+    let source = fs::read_to_string(path).expect("cannot read price file");
+    let mut rows: Vec<Price> = Vec::new();
+    for line in source.lines() {
+        let fields: Vec<&str> = line.split_ascii_whitespace().collect();
+        assert!(fields.len() == 3, "expected YYYYMMDD close volume");
+        let date = fields[0].parse::<usize>().unwrap();
+        let close = fields[1].parse::<f64>().unwrap();
+        let volume = fields[2].parse::<f64>().unwrap();
+        assert!(close >= 0.01 && close <= 1e9 && volume >= 0. && volume <= 1e14);
+        let mut change = 0.;
+        if let Some(last) = rows.last() {
+            assert!(last.date < date, "prices must be sorted and unique");
+            change = (close / last.close).ln();
+        }
+        rows.push(Price {
+            date,
+            close,
+            volume,
+            change,
+        });
+    }
+    rows
+}
+
+fn fit(x: &[Price], y: &[Price], end: usize) -> (f64, f64, f64) {
+    let mut mx = 0.;
+    let mut my = 0.;
+    for i in end - 59..end + 1 {
+        mx += x[i].change / 60.;
+        my += y[i].change / 60.;
+    }
+    let mut xx = 0.;
+    let mut xy = 0.;
+    for i in end - 59..end + 1 {
+        let dx = x[i].change - mx;
+        xx += dx * dx;
+        xy += dx * (y[i].change - my);
+    }
+    assert!(xx > 1e-20, "constant benchmark");
+    let slope = xy / xx;
+    let mut residual = 0.;
+    for i in end - 59..end + 1 {
+        let err = y[i].change - my - slope * (x[i].change - mx);
+        residual += err * err;
+    }
+    (
+        0.67 * slope + 0.33,
+        (residual * 252. / 59.).sqrt(),
+        (xx * 252. / 59.).sqrt(),
+    )
+}
+
+fn liquidity(rows: &[Price], end: usize) -> (f64, f64) {
+    let mut adv = 0.;
+    let mut mean = 0.;
+    let mut variance = 0.;
+    for i in end - 19..end + 1 {
+        adv += rows[i].volume / 20.;
+        mean += rows[i].change / 20.;
+    }
+    for i in end - 19..end + 1 {
+        let d = rows[i].change - mean;
+        variance += d * d;
+    }
+    (adv, (variance / 19.).sqrt())
+}
+
+pub fn prepare(args: &[String]) {
+    assert!(
+        args.len() >= 6 && args.len() % 2 == 0,
+        "prepare HEADER BENCHMARK TICKER PRICES ..."
+    );
+    let header = fs::read_to_string(args[2].as_str()).unwrap();
+    let market = read(args[3].as_str());
+    assert!(market.len() >= 61, "need at least 61 closes");
+    let mut series = Vec::new();
+    let mut k = 4;
+    while k < args.len() {
+        let rows = read(args[k + 1].as_str());
+        assert!(rows.len() == market.len(), "unequal price histories");
+        for i in 0..market.len() {
+            assert!(
+                rows[i].date == market[i].date,
+                "missing or misaligned session"
+            );
+        }
+        series.push(rows);
+        k += 2;
+    }
+    let mut tape = format!("{}\n", header);
+    for i in 60..market.len() {
+        let (_, _, vol) = fit(&market, &market, i);
+        tape.push_str(&format!(
+            "day {} {} {}\n",
+            market[i].date, market[i].close, vol
+        ));
+        for j in 0..series.len() {
+            let rows = &series[j];
+            let (beta, residual, _) = fit(&market, rows, i);
+            let (adv, sigma) = liquidity(rows, i);
+            tape.push_str(&format!(
+                "{} {} {} {} 0 {} {} - - - - - - - -\n",
+                args[4 + 2 * j],
+                rows[i].close,
+                adv,
+                sigma,
+                beta,
+                residual
+            ));
+        }
+    }
+    // Refuse to emit a tape the engine would reject.
+    let _fund = crate::input::parse(&tape);
+    print!("{}", tape);
+}

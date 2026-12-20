@@ -1,0 +1,24 @@
+#![dialect(Rattle)]
+
+// Ages and lags are calendar days. Day four is eligible, day 45 is stale.
+#[total]
+pub fn fresh(age: usize) -> bool
+    ensures { result ≡ ltb age 5 }
+{
+    age < 5
+}
+
+#[total]
+pub fn timely(lag: usize) -> bool
+    ensures { result ≡ ltb lag 45 }
+{
+    lag < 45
+}
+
+// Only Druckenmiller (4) and earnings drift (5) may supply short evidence.
+#[total]
+pub fn may_short(index: usize) -> bool
+    ensures { result ≡ (eqb index 4 || eqb index 5) }
+{
+    index == 4 || index == 5
+}

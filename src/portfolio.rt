@@ -1,0 +1,279 @@
+// Vote order is Buffett, Munger, Graham, Lynch, Druckenmiller, PEAD.
+// A negative long-only view can veto ownership but cannot initiate a short.
+pub struct View {
+    pub raw: f64,
+    pub eligible: f64,
+}
+
+pub fn blend(votes: &[Option<f64>], weights: &[f64], long_only: bool) -> View {
+    let mut total = 0.0;
+    let mut signed = 0.0;
+    let mut permitted = 0.0;
+    for i in 0..votes.len() {
+        if let Some(v) = votes[i] {
+            total += weights[i];
+            signed += weights[i] * v;
+            if crate::policy::may_short(i) || v > 0.0 {
+                permitted += weights[i] * v;
+            }
+        }
+    }
+    if total == 0.0 {
+        return View {
+            raw: 0.0,
+            eligible: 0.0,
+        };
+    }
+    let raw = signed / total;
+    let short = if long_only {
+        0.0
+    } else {
+        (permitted / total).min(0.0)
+    };
+    View {
+        raw,
+        eligible: raw.max(0.0) + short,
+    }
+}
+
+fn sides(w: &[f64]) -> (f64, f64) {
+    let mut long = 0.0;
+    let mut short = 0.0;
+    for &x in w {
+        long += x.max(0.0);
+        short += (-x).max(0.0);
+    }
+    (long, short)
+}
+
+pub fn normalize(w: &mut [f64], neutral: bool) {
+    let (long, short) = sides(w);
+    for x in w {
+        if neutral {
+            *x = if long.min(short) < 1e-9 {
+                0.0
+            } else if *x > 0.0 {
+                *x / long / 2.0
+            } else {
+                *x / short / 2.0
+            };
+        } else if long + short < 1e-9 {
+            *x = 0.0;
+        } else {
+            *x /= long + short;
+        }
+    }
+}
+
+pub fn construct(votes: &[[Option<f64>; 6]], slices: &[f64], audit: &mut String) -> Vec<f64> {
+    let models = [
+        [1., 1., 2., 0., 0., 0.],
+        [0., 0., 0., 0., 0., 1.],
+        [1., 1., 1., 1., 1., 0.],
+        [0., 0., 0., 1., 1., 0.],
+    ];
+    let labels = [
+        "deep-value",
+        "earnings-drift",
+        "fundamental-ls",
+        "inflections",
+    ];
+    let mut book = vec![0.0; votes.len()];
+    let total = slices[0] + slices[1] + slices[2] + slices[3];
+    for k in 0..4 {
+        if slices[k] == 0.0 {
+            continue;
+        }
+        let mut scores = Vec::new();
+        let mut raw = Vec::new();
+        for row in votes {
+            let v = blend(row, &models[k], k == 0);
+            scores.push(v.eligible);
+            raw.push(v.raw);
+        }
+        normalize(&mut scores, k == 2);
+        audit.push_str(&format!(
+            "  {} conviction {:?} weights {:?}\n",
+            labels[k], raw, scores
+        ));
+        for i in 0..scores.len() {
+            book[i] += scores[i] * (slices[k] / total);
+        }
+    }
+    book
+}
+
+pub struct Limits {
+    pub position: f64,
+    pub gross: f64,
+    pub net: f64,
+    pub sector: f64,
+    pub beta: f64,
+    pub vol: f64,
+    pub half: f64,
+    pub stop: f64,
+    pub adv: f64,
+    pub proportional: bool,
+}
+
+pub struct Factor {
+    pub sector: usize,
+    pub beta: f64,
+    pub residual: f64,
+}
+
+fn shrink(w: &mut [f64], scale: f64, reason: &str, audit: &mut String) {
+    if scale < 1.0 {
+        for x in w {
+            *x *= scale;
+        }
+        audit.push_str(&format!("  clamp {} scale {}\n", reason, scale));
+    }
+}
+
+fn ratio(value: f64, limit: f64) -> f64 {
+    if limit > 0.0 && value > limit {
+        limit / value
+    } else {
+        1.0
+    }
+}
+
+pub fn constrain(
+    w: &mut [f64],
+    l: &Limits,
+    f: &[Factor],
+    market: f64,
+    dd: f64,
+    audit: &mut String,
+) {
+    let mut largest: f64 = 0.0;
+    for &x in w.iter() {
+        largest = largest.max(x.abs());
+    }
+    if l.proportional {
+        shrink(w, ratio(largest, l.position), "position", audit);
+    } else {
+        for i in 0..w.len() {
+            if w[i].abs() > l.position {
+                let capped = w[i].max(-l.position).min(l.position);
+                audit.push_str(&format!("  clamp position[{}] {} -> {}\n", i, w[i], capped));
+                w[i] = capped;
+            }
+        }
+    }
+    let (long, short) = sides(w);
+    let net = long - short;
+    if l.net > 0.0 && net.abs() > l.net {
+        if l.proportional {
+            shrink(w, l.net / net.abs(), "net", audit);
+        } else {
+            let scale = (l.net + long.min(short)) / long.max(short);
+            for x in w.iter_mut() {
+                if *x * net > 0.0 {
+                    *x *= scale;
+                }
+            }
+            audit.push_str(&format!("  clamp net {} to +/-{}\n", net, l.net));
+        }
+    }
+    let mut sectors = vec![0.0; 256];
+    for i in 0..w.len() {
+        sectors[f[i].sector] += w[i];
+    }
+    let mut peak: f64 = 0.0;
+    for i in 1..256 {
+        peak = peak.max(sectors[i].abs());
+    }
+    shrink(w, ratio(peak, l.sector), "sector", audit);
+    let mut beta = 0.0;
+    for i in 0..w.len() {
+        beta += w[i] * f[i].beta;
+    }
+    let scale = ratio(beta.abs(), l.beta);
+    shrink(w, scale, "beta", audit);
+    let systematic = market * beta * scale;
+    let mut variance = systematic * systematic;
+    for i in 0..w.len() {
+        let r = w[i] * f[i].residual;
+        variance += r * r;
+    }
+    shrink(w, ratio(variance.sqrt(), l.vol), "volatility", audit);
+    if l.half > 0.0 && dd >= l.half {
+        shrink(w, 0.5, "drawdown", audit);
+    }
+    let (a, b) = sides(w);
+    shrink(w, ratio(a + b, l.gross), "gross", audit);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn veto_is_not_a_short() {
+        let v = blend(&[Some(-1.), None, None, None, Some(0.2)], &[1.; 5], false);
+        assert!(v.raw < 0. && v.eligible == 0.);
+        let v = blend(&[Some(-1.), None, None, None, Some(-0.5)], &[1.; 5], false);
+        assert!(v.eligible == -0.25);
+    }
+    #[test]
+    fn neutral_counts_abstention_does_not() {
+        let v = blend(&[Some(1.), None, Some(0.)], &[1., 50., 3.], true);
+        assert!(v.eligible == 0.25);
+    }
+    #[test]
+    fn missing_side_goes_flat() {
+        let mut w = [0.4, 0.8];
+        normalize(&mut w, true);
+        assert!(w == [0., 0.]);
+        let mut two = [1., 1., -0.1];
+        normalize(&mut two, true);
+        assert!(two == [0.25, 0.25, -0.5]);
+    }
+    #[test]
+    fn limits_only_shrink() {
+        let mut audit = String::new();
+        let f = [
+            Factor {
+                sector: 1,
+                beta: 2.,
+                residual: 0.,
+            },
+            Factor {
+                sector: 2,
+                beta: 0.,
+                residual: 0.,
+            },
+        ];
+        let mut l = Limits {
+            position: 0.5,
+            gross: 0.01,
+            net: 0.1,
+            sector: 0.15,
+            beta: 0.2,
+            vol: 0.01,
+            half: 0.05,
+            stop: 0.2,
+            adv: 0.,
+            proportional: false,
+        };
+        let mut w = [0.9, -0.1];
+        constrain(&mut w, &l, &f, 0.2, 0.08, &mut audit);
+        assert!((w[0] - w[1] - 0.01).abs() < 1e-10);
+        for stage in [
+            "position",
+            "net",
+            "sector",
+            "beta",
+            "volatility",
+            "drawdown",
+            "gross",
+        ] {
+            assert!(audit.contains(stage));
+        }
+        l.proportional = true;
+        let mut w = [0.9, -0.1];
+        constrain(&mut w, &l, &f, 0.2, 0., &mut audit);
+        assert!((w[0] + 9. * w[1]).abs() < 1e-10);
+    }
+}

@@ -1,0 +1,111 @@
+#![dialect(Rust)]
+mod engine;
+mod input;
+mod market;
+mod policy;
+mod portfolio;
+
+use engine::Book;
+use std::fs;
+use std::io::Write;
+
+// Replay the approved prefix exactly. A changed mandate, tape or fill invalidates it.
+fn paper(data: &str, path: &str, command: &str) {
+    let lock_path = format!("{}.lock", path);
+    let guard = fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(lock_path.as_str())
+        .unwrap();
+    guard.lock().unwrap();
+    let halt = format!("{}.halt", path);
+    if command == "halt" {
+        fs::write(halt.as_str(), b"halted\n").unwrap();
+        return;
+    }
+    if command == "resume" {
+        if fs::exists(halt.as_str()).unwrap() {
+            fs::remove_file(halt.as_str()).unwrap();
+        }
+        return;
+    }
+    assert!(!fs::exists(halt.as_str()).unwrap(), "paper fund halted");
+    let f = &input::parse(&fs::read_to_string(data).expect("cannot read data"));
+    let ledger = if fs::exists(path).unwrap() {
+        let saved = fs::read_to_string(path).unwrap();
+        assert!(!saved.is_empty(), "empty ledger");
+        saved
+    } else {
+        String::new()
+    };
+    let mut book = Book::new(f);
+    let mut approved = f.header.clone();
+    let mut pending = ledger.as_str();
+    if !pending.is_empty() {
+        pending = pending
+            .strip_prefix(approved.as_str())
+            .expect("mandate changed");
+        assert!(!pending.is_empty(), "incomplete ledger");
+    }
+    for i in 0..f.days.len() {
+        let record = book.session(f, i);
+        let entry = format!("{}{}end\n", f.days[i].source, record);
+        approved.push_str(&entry);
+        if !pending.is_empty() {
+            pending = pending
+                .strip_prefix(entry.as_str())
+                .expect("ledger does not match replay");
+            continue;
+        }
+        print!("{}", record);
+        if command == "preview" {
+            return;
+        }
+        println!("Type APPROVE to record this simulated session");
+        let mut answer = String::new();
+        std::io::stdin().read_line(&mut answer).unwrap();
+        if answer.trim() != "APPROVE" {
+            println!("Cancelled");
+            return;
+        }
+        let tmp = format!("{}.tmp", path);
+        let mut file = fs::File::create_new(tmp.as_str()).unwrap();
+        file.write_all(approved.as_bytes()).unwrap();
+        file.sync_all().unwrap();
+        fs::rename(tmp.as_str(), path).unwrap();
+        println!("Recorded");
+        return;
+    }
+    assert!(pending.is_empty(), "input ends before ledger");
+    println!("No new session");
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() < 3 {
+        println!("aihf backtest DATA | aihf preview|paper|halt|resume DATA LEDGER");
+        println!("aihf prepare HEADER BENCHMARK TICKER PRICES ...");
+        return;
+    }
+    if args[1] == "prepare" {
+        market::prepare(&args);
+        return;
+    }
+    match args[1].as_str() {
+        "backtest" => {
+            let text = fs::read_to_string(args[2].as_str()).expect("cannot read data");
+            let f = input::parse(&text);
+            let mut book = Book::new(&f);
+            for i in 0..f.days.len() {
+                print!("{}", book.session(&f, i));
+            }
+            book.report(&f);
+        }
+        "preview" | "paper" | "halt" | "resume" => {
+            assert!(args.len() == 4, "supply a ledger path");
+            paper(args[2].as_str(), args[3].as_str(), args[1].as_str());
+        }
+        _ => panic!("unknown command"),
+    }
+}
