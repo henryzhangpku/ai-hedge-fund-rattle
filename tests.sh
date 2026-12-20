@@ -42,7 +42,7 @@ jq -e '.messages[0].content | length > 200' >/dev/null || exit 1
 jq -nc '{choices:[{message:{content:({signal:"bearish",confidence:65,reasoning:"fixture"}|tojson)}}]}'
 MOCK
 chmod +x "$tmp/curl"
-PATH="$tmp:$PATH" AIHF_KEY=test AIHF_MODEL=test AIHF_URL=test tools/analysts examples/snapshot.txt >"$tmp/votes" 2>"$tmp/log"
+PATH="$tmp:$PATH" AIHF_MODEL=test tools/analysts examples/snapshot.txt >"$tmp/votes" 2>"$tmp/log"
 grep -q '^-0.65 -0.65 -0.65 -0.65 -0.65 ' "$tmp/votes"
 echo "Integration checks passed"
 awk 'BEGIN {for(m=1;m<=3;m++) for(d=1;d<=22;d++) print 20260000+m*100+d, 100+m+d%5,10000}' >"$tmp/bars"
@@ -52,14 +52,13 @@ awk '/^AAA/ { if ($3 != 10000 || $6 != 1 || $7 > 1e-9) exit 1 }' "$tmp/tape"
 "$bin" backtest "$tmp/tape" | grep -q 'costs 0.00'
 echo 'Market data checks passed'
 cp examples/snapshot.txt "$tmp/20260105-AAA.txt"
-PATH="$tmp:$PATH" AIHF_KEY=test AIHF_MODEL=test AIHF_URL=test tools/enrich "$data" "$tmp" >"$tmp/enriched" 2>"$tmp/log"
+PATH="$tmp:$PATH" AIHF_MODEL=test tools/enrich "$data" "$tmp" >"$tmp/enriched" 2>"$tmp/log"
 grep -q 'BEAT -0.65 -0.65 -0.65 -0.65 -0.65' "$tmp/enriched"
 "$bin" backtest "$tmp/enriched" >"$tmp/report"
 echo 'Analyst import passed'
-cat >"$tmp/curl" <<'MOCK'
-#!/bin/sh
-printf '%s\n' '{"prices":[{"time":"2026-01-06","close":101,"volume":250},{"time":"2026-01-05","close":100,"volume":300}]}'
-MOCK
-PATH="$tmp:$PATH" FINANCIAL_DATASETS_API_KEY=test tools/prices AAA 2026-01-05 2026-01-06 >"$tmp/prices"
+printf 'Date,Close,Volume\n2026-01-06,101,250\n2026-01-05,100,300\n' >"$tmp/local.csv"
+tools/prices "$tmp/local.csv" >"$tmp/prices"
 printf '20260105\t100\t300\n20260106\t101\t250\n' | cmp - "$tmp/prices"
-echo 'Price adapter passed'
+printf '2026-01-06,102,250\n' >>"$tmp/local.csv"
+reject tools/prices "$tmp/local.csv"
+echo 'Offline CSV adapter passed'

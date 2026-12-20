@@ -22,6 +22,6 @@ Run `make test` and look for `filing_boundaries`. The compatibility path uses ru
 
 ## What a native check can cover
 
-[Build the pinned compiler and run the native tests](guide.md#native-rattle-build). The native path requests proof checks through Bazel. These checks are pending. Even successful proofs of the three contracts would leave separate questions about input accuracy, date conversion, portfolio accounting, and whether a strategy makes money.
+[Build the pinned compiler and run the native tests](guide.md#native-rattle-build). The native path requests proof checks through Bazel. The native build and tests passed on Ubuntu x86-64. The three contracts leave separate questions about input accuracy, date conversion, portfolio accounting, and whether a strategy makes money.
 
 Most of the application uses [Rattle’s Rust dialect](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/tests/dialect/README.md). To read the code in execution order, start at [main.rt](../src/main.rt), then follow [input.rt](../src/input.rt), [portfolio.rt](../src/portfolio.rt) and [engine.rt](../src/engine.rt). [market.rt](../src/market.rt) handles historical price preparation.

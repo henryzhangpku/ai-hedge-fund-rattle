@@ -6,3 +6,7 @@
 *.ledger.tmp
 *.ledger.lock
 *.ledger.halt
+/web/public/engine.wasm
+/web/public/social.png
+/web/public/fund.txt
+/web/public/LICENSE

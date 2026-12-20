@@ -4,7 +4,7 @@
 
 An independent port of [Virat Singh’s AI Hedge Fund](https://github.com/virattt/ai-hedge-fund) to [Anthropic’s Rattle](https://github.com/anthropics/rattle). Backtest LLM trading strategies, inspect each simulated fill, and paper trade from the terminal. The demo runs offline with recorded votes. **No Python, API keys, or brokerage account required.**
 
-**[Try the replay](#try-the-replay)** · [Run the CLI](#run-the-cli) · [Trace a trade](docs/first-trade.md) · [Explore Rattle](#explore-rattle) · [Full guide](docs/guide.md)
+**[Launch the free browser demo](https://henryzhangpku.github.io/ai-hedge-fund-rattle-demo/)** · [Offline replay](#try-the-replay) · [Run the CLI](#run-the-cli) · [Trace a trade](docs/first-trade.md) · [Explore Rattle](#explore-rattle) · [Full guide](docs/guide.md)
 
 ## Try the replay
 
@@ -72,13 +72,13 @@ Age four qualifies. Age five expires. [The Rattle walkthrough](docs/rattle.md) c
 | Build | Status |
 | --- | --- |
 | `make test` · Rust compatibility | Unit and integration tests passed on macOS and Ubuntu. Requires jq for the adapter fixtures. |
-| `make native-test` · [Native Rattle](docs/guide.md#native-rattle-build) | Linux x86-64 with AVX2. Native compilation and proof checks are pending. |
+| `make native-test` · [Native Rattle](docs/guide.md#native-rattle-build) | Linux x86-64 with AVX2. Native build, contract checks and tests passed on Ubuntu. |
 
 Most modules use Rattle’s Rust dialect. The compatibility build removes contracts and tests the function bodies. No formal verification claim is made.
 
 ## Scope and credits
 
-For research and education only. The CLI never sends real orders. The fictional results illustrate the mechanics of a backtest and offer no evidence of future returns. Optional data and model requests can incur charges.
+For research and education only. The CLI never sends real orders. The fictional results illustrate the mechanics of a backtest and offer no evidence of future returns. Optional analyst scoring uses a local model.
 
 Adapted from [AI Hedge Fund 2.7.2](https://github.com/virattt/ai-hedge-fund/tree/4b9a91e472baa05fe7c6fed0804fee8370b2fdb0) under the [MIT license](LICENSE). This project is independent of Anthropic, the original authors, and the investors represented by the prompts. [See what differs from upstream](docs/guide.md#scope-and-attribution).
 

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Hedge Fund in Rattle | Free LLM trading simulator</title>
+<meta name="description" content="Backtest five simulated AI analysts and four strategies in your browser. A free, independent port of Virat Singh’s AI Hedge Fund to Anthropic’s Rattle. No API keys.">
+<link rel="canonical" href="https://henryzhangpku.github.io/ai-hedge-fund-rattle-demo/">
+<meta property="og:title" content="AI Hedge Fund in Rattle — Interactive backtest">
+<meta property="og:description" content="Would you put 64% of a fund in one stock? Change the rules and replay the trades.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://henryzhangpku.github.io/ai-hedge-fund-rattle-demo/">
+<meta property="og:image" content="https://henryzhangpku.github.io/ai-hedge-fund-rattle-demo/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#07171b">
+<link rel="stylesheet" href="site.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header><div class="wrap top">
+<a class="brand" href="./"><svg width="31" height="28" viewBox="0 0 31 28" aria-hidden="true"><path d="M1 24L9 10L15 18L24 4M16 4H25V13" fill="none" stroke="#c5ff67" stroke-width="4"/></svg> AI Hedge Fund <span>/ Rattle</span></a>
+<div class="actions"><a class="github" href="https://github.com/henryzhangpku/ai-hedge-fund-rattle-demo">☆ Star on GitHub</a><button id="share">Share run ↗</button></div>
+</div></header>
+<main class="wrap">
+<div class="intro">
+<div class="eyebrow">INTERACTIVE BACKTEST &nbsp; / &nbsp; SIMULATED DATA</div>
+<h1>AI Hedge Fund <em>in Rattle</em></h1>
+<p>Five AI analysts. Four strategies. Change a rule and replay the trades.<br>Runs locally with recorded votes. No account or API key required.</p>
+<div class="credit">Independent port of <a href="https://github.com/virattt/ai-hedge-fund">Virat Singh’s AI Hedge Fund ↗</a> using <a href="https://github.com/anthropics/rattle">Anthropic’s Rattle ↗</a></div>
+</div>
+<noscript>Enable JavaScript to run the simulation.</noscript>
+<div id="status" role="status">Loading the simulator…</div>
+<div class="layout">
+<form id="controls" class="panel">
+<div class="row"><h2>Portfolio rules</h2><button type="reset" class="link">Reset</button></div>
+<label>Strategy<select id="strategy"><option>All strategies</option><option>Deep Value</option><option>Earnings Drift</option><option>Fundamental L/S</option><option>Inflections</option></select></label>
+<p id="explain"></p>
+<label>Starting cash<select id="cash"><option value="10000">$10,000</option><option selected value="100000">$100,000</option><option value="1000000">$1,000,000</option></select></label>
+<label><span class="row">Position cap <output id="limit" for="cap">40%</output></span><input type="range" id="cap" min="5" max="100" step="1" value="40"></label>
+<label>Remove an analyst<select id="analyst"><option>None</option><option>Buffett</option><option>Munger</option><option>Graham</option><option>Lynch</option><option>Druckenmiller</option></select></label>
+<label class="row">Trading costs<input type="checkbox" id="fees" role="switch" checked></label>
+<small>Spread, market impact and commission</small>
+</form>
+<section class="panel visual">
+<div class="row"><h2>Portfolio value</h2><small>Jan 5–13, 2026 · USD</small></div>
+<div id="metrics" aria-live="polite"></div>
+<div class="legend"><span>━ Fund</span><span>┄ Benchmark</span></div>
+<svg id="chart" role="img" aria-label="Fund and benchmark by trading day. See session history for exact values."></svg>
+<div id="insight"></div>
+</section>
+</div>
+<section class="panel history">
+<div class="row"><h2>Session history</h2><a id="csv" download="aihf-run.csv">Download CSV ↓</a></div>
+<p>Choose a date to inspect the decision, share counts and simulated fills.</p>
+<div class="table"><table><thead><tr><th>Date</th><th>Fund NAV</th><th>Benchmark</th><th>AAA shares</th><th>BBB shares</th></tr></thead><tbody id="rows"></tbody></table></div>
+<pre id="trace" aria-live="polite"></pre>
+</section>
+<section class="notes">
+<h2>How this LLM trading simulator works</h2>
+<p>Each fictional session includes votes inspired by Buffett, Munger, Graham, Lynch and Druckenmiller. A separate earnings signal tracks beats and misses. The engine uses the previous session’s signals, applies risk limits and simulates trades at the next close. Removing an analyst makes them abstain. Strategies that don’t use their vote stay unchanged.</p>
+<p>The browser runs WebAssembly compiled from the Rattle engine’s Rust-compatible code. Contracts are omitted in this build. All calculations happen in your browser. The demo sends no orders and makes no model or market data requests.</p>
+<a href="fund.txt" download>Download the sample data ↓</a>
+</section>
+<footer>Independent educational project by <a href="https://github.com/henryzhangpku">Henry Zhang</a>. Adapted from <a href="https://github.com/virattt/ai-hedge-fund">virattt/ai-hedge-fund</a> under the <a href="LICENSE">MIT license</a>. Language credit to <a href="https://github.com/anthropics/rattle">anthropics/rattle</a>. No affiliation or endorsement. Fictional results are for learning only.</footer>
+</main>
+</body></html>

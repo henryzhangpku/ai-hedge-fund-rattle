@@ -29,7 +29,7 @@ $97,532.59 with $659.41 in modeled costs. No keys or network calls are involved.
 
 ## Native Rattle build
 
-The compatibility tests pass on macOS and Ubuntu. Native compilation and proof checks are pending.
+The compatibility tests pass on macOS and Ubuntu. Native compilation, contract checks and tests also passed on Ubuntu x86-64.
 Follow [Rattle's toolchain instructions](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md)
 on Linux x86-64 with AVX2, 32 GiB RAM, gcc, Rustup and Bazelisk installed as bazel.
 The compiler bootstrap can take several hours. Run from this directory.
@@ -119,14 +119,11 @@ sectors, no filings and abstentions. Add those observations before expecting tra
 build/aihf prepare examples/header.txt benchmark.tsv AAA aaa.tsv BBB bbb.tsv > daily.txt
 ```
 
-Optionally export `FINANCIAL_DATASETS_API_KEY` and use
-`tools/prices SPY 2025-01-01 2025-12-31 > benchmark.tsv` for each symbol.
-Paginated responses are rejected. Split long ranges into nonoverlapping intervals.
+For a local CSV with Date, Close and Volume headers, run `tools/prices aaa.csv > aaa.tsv`. Supply one file per symbol and one for the benchmark. Use YYYY-MM-DD or YYYYMMDD dates and plain decimal numbers without thousands separators. The importer accepts simple comma-separated columns and sorts by date.
 
-To request model opinions, set `AIHF_URL` to a trusted OpenAI-compatible chat
-completions URL, `AIHF_MODEL` to its model ID and `AIHF_KEY` to the corresponding
-token. Each snapshot sends its entire contents to that endpoint in five potentially
-billable requests. Use point-in-time data and keep secrets out of the snapshots.
+The [browser demo](https://henryzhangpku.github.io/ai-hedge-fund-rattle-demo/) and `make demo` use bundled data. Neither requires external data, a model, or API credentials.
+
+For optional fresh analyst opinions, run a local chat completions server at `http://127.0.0.1:11434/v1/chat/completions`. Set `AIHF_PORT` for another port and export `AIHF_MODEL` with the name of an installed model. Each snapshot goes to that local server in five requests. Use point-in-time data.
 
 ```sh
 mkdir -p snapshots
@@ -147,3 +144,9 @@ interactive TUI and YAML builder with files and commands. It omits intraday
 scheduling, adaptive scorecards, automatic fundamentals and filing retrieval,
 provider-specific SDKs, wallet payments and the upstream hash-chained ledger format.
 The adapters have been tested with fixtures only. The research compiler is a preview.
+
+## Browser build
+
+Install the Rust target with `rustup target add wasm32-unknown-unknown`, then run `make web`. Serve `web/public` over HTTP. This directory is the complete standalone distribution. It includes the demo tape, compiled WebAssembly, MIT attribution, images and static page assets. The browser build uses the compatibility mode with no contracts. Its only inputs are bounded numeric controls. Share links store those controls in the URL fragment. The CSV export is generated locally.
+
+Run `node web/check.mjs` after building to compare the WebAssembly calculations against the CLI.

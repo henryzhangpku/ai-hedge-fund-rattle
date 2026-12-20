@@ -1,14 +1,17 @@
 #!/bin/sh
 # Send a point-in-time snapshot to an explicitly configured chat completions endpoint.
 set -eu
-: "${AIHF_URL:?set the full chat completions URL}" "${AIHF_MODEL:?set the model}" "${AIHF_KEY:?set the API key}"
+port=${AIHF_PORT:-11434}
+: "${AIHF_MODEL:?set the name of an installed local chat model}"
+case "$port" in *[!0-9]*|"") echo "AIHF_PORT must be numeric" >&2; exit 1 ;; esac
+AIHF_URL="http://127.0.0.1:$port/v1/chat/completions"
 root=$(CDPATH='' cd "$(dirname "$0")/.." && pwd)
 [ -s "$1" ] || exit 1
 for name in buffett munger graham lynch druckenmiller; do
     body=$(jq -n --arg model "$AIHF_MODEL" --rawfile prompt "$root/prompts/$name.txt" --rawfile data "$1" \
         '{model:$model,messages:[{role:"system",content:$prompt},{role:"user",content:$data}]}')
     if response=$(printf '%s' "$body" | curl -fsS --max-time 90 -H 'Content-Type: application/json' \
-        -H "Authorization: Bearer $AIHF_KEY" --data-binary @- "$AIHF_URL") &&
+        --noproxy "*" --data-binary @- "$AIHF_URL") &&
        view=$(printf '%s' "$response" | jq -ce '.choices[0].message.content | fromjson |
             select((.confidence|type)=="number" and .confidence>=0 and .confidence<=100 and (.reasoning|type)=="string") |
             . + {vote: (({bullish:1,bearish:-1,neutral:0}[.signal] // error("bad signal")) * .confidence / 100)}'); then

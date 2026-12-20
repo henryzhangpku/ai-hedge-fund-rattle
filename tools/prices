@@ -1,11 +1,34 @@
 #!/bin/sh
-# One non-paginated request, full daily date range required for every ticker.
+# Normalize local end-of-day CSV files. No credentials or network required.
 set -eu
-: "${FINANCIAL_DATASETS_API_KEY:?set a Financial Datasets key}"
-[ "$#" = 3 ] || { echo 'prices TICKER YYYY-MM-DD YYYY-MM-DD' >&2; exit 1; }
-data=$(curl -fsSG --max-time 90 -H "X-API-Key: $FINANCIAL_DATASETS_API_KEY" \
-  --data-urlencode "ticker=$1" --data-urlencode "start_date=$2" --data-urlencode "end_date=$3" \
-  --data interval=day --data interval_multiplier=1 https://api.financialdatasets.ai/prices/)
-printf '%s' "$data" | jq -er '
-  if .next_page_url then error("paginated response, request shorter intervals") else .prices end |
-  sort_by(.time)[] | [(.time[0:10] | gsub("-";"")), .close, .volume] | @tsv'
+[ "$#" = 1 ] || { echo 'Usage: tools/prices prices.csv' >&2; exit 1; }
+export LC_ALL=C
+rows=$(awk -F, '
+function fail(msg){ print "line " NR ": " msg > "/dev/stderr"; failed=1; exit 1 }
+{
+  for(i=1;i<=NF;i++) {
+    gsub(/^[[:space:]]+|[[:space:]]+$/, "", $i)
+    gsub(/^"|"$/, "", $i)
+  }
+}
+NR==1 {
+  for(i=1;i<=NF;i++) column[tolower($i)]=i
+  d=column["date"]; p=column["close"]; v=column["volume"]
+  if(!d || !p || !v) fail("expected Date, Close and Volume headers")
+  next
+}
+NF {
+  date=$d
+  if(date !~ /^[0-9]{8}$/ && date !~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/) fail("expected YYYY-MM-DD or YYYYMMDD")
+  gsub(/-/, "", date)
+  if($p !~ /^[0-9]+([.][0-9]+)?$/ || $p+0<=0 || $v !~ /^[0-9]+([.][0-9]+)?$/) fail("invalid price or volume")
+  if(date in rows) fail("duplicate date")
+  rows[date]=date "\t" $p "\t" $v
+  count++
+}
+END {
+  if(failed)exit 1
+  if(!count)fail("no prices")
+  for(date in rows)print rows[date]
+}' <"$1")
+printf '%s\n' "$rows" | sort
