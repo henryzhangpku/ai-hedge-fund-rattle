@@ -83,3 +83,7 @@ For research and education only. The CLI never sends real orders. The fictional 
 Adapted from [AI Hedge Fund 2.7.2](https://github.com/virattt/ai-hedge-fund/tree/4b9a91e472baa05fe7c6fed0804fee8370b2fdb0) under the [MIT license](LICENSE). This project is independent of Anthropic, the original authors, and the investors represented by the prompts. [See what differs from upstream](docs/guide.md#scope-and-attribution).
 
 If you’re comparing strategies, **star this repo** to keep the replay handy. [Open an issue](https://github.com/henryzhangpku/ai-hedge-fund-rattle/issues/new) with a rule or edge case you’d like to test.
+
+---
+
+Part of [Awesome Rattle Finance](https://github.com/henryzhangpku/awesome-rattle-finance) · [Explore the free browser labs](https://henryzhangpku.github.io/awesome-rattle-finance/)
